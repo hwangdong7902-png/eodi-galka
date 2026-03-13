@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>어디갈까 - 상황별 코스 추천</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; background: #fff8f5; color: #333; min-height: 100vh; }
+
+    .header { background: linear-gradient(135deg, #ff7043, #ff8a65); color: white; padding: 20px 24px 16px; text-align: center; box-shadow: 0 2px 12px rgba(255,112,67,0.3); }
+    .header h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.5px; }
+    .header p { font-size: 13px; opacity: 0.9; margin-top: 4px; }
+
+    .progress-wrap { padding: 16px 24px 0; }
+    .progress-bar { height: 6px; background: #ffe0d0; border-radius: 99px; overflow: hidden; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, #ff7043, #ffb300); border-radius: 99px; transition: width 0.4s ease; }
+    .progress-steps { display: flex; justify-content: space-between; margin-top: 8px; font-size: 11px; color: #aaa; }
+    .progress-steps span.active { color: #ff7043; font-weight: 600; }
+
+    .screen { display: none; padding: 20px 24px 40px; }
+    .screen.active { display: block; }
+
+    .step-label { font-size: 12px; color: #ff7043; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
+    .step-title { font-size: 20px; font-weight: 700; color: #222; margin-bottom: 6px; line-height: 1.3; }
+    .step-desc { font-size: 13px; color: #888; margin-bottom: 24px; }
+
+    .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 28px; }
+    .option-card { background: white; border: 2px solid #f0e8e4; border-radius: 16px; padding: 16px 12px; text-align: center; cursor: pointer; transition: all 0.2s; }
+    .option-card:hover { border-color: #ffb39a; transform: translateY(-2px); }
+    .option-card.selected { border-color: #ff7043; background: #fff3ef; }
+    .option-card .emoji { font-size: 28px; margin-bottom: 8px; }
+    .option-card .label { font-size: 13px; font-weight: 600; color: #333; }
+    .option-card .sublabel { font-size: 11px; color: #aaa; margin-top: 3px; }
+
+    .budget-display { text-align: center; font-size: 28px; font-weight: 700; color: #ff7043; margin-bottom: 16px; }
+    .budget-display span { font-size: 16px; color: #aaa; font-weight: 400; }
+    input[type=range] { width: 100%; accent-color: #ff7043; height: 6px; cursor: pointer; }
+    .budget-labels { display: flex; justify-content: space-between; font-size: 11px; color: #bbb; margin-top: 8px; }
+
+    .location-inputs { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
+    .location-row { display: flex; align-items: center; gap: 10px; background: white; border: 2px solid #f0e8e4; border-radius: 14px; padding: 12px 16px; }
+    .location-row .dot { width: 10px; height: 10px; border-radius: 50%; background: #ff7043; flex-shrink: 0; }
+    .location-row input { border: none; outline: none; font-size: 14px; color: #333; width: 100%; background: transparent; }
+    .add-location { text-align: center; color: #ff7043; font-size: 13px; font-weight: 600; cursor: pointer; padding: 10px; }
+
+    .transport-grid { display: flex; gap: 10px; margin-bottom: 20px; }
+    .transport-card { flex: 1; background: white; border: 2px solid #f0e8e4; border-radius: 14px; padding: 14px 8px; text-align: center; cursor: pointer; transition: all 0.2s; }
+    .transport-card:hover { border-color: #ffb39a; }
+    .transport-card.selected { border-color: #ff7043; background: #fff3ef; }
+    .transport-card .emoji { font-size: 22px; }
+    .transport-card .label { font-size: 12px; font-weight: 600; margin-top: 6px; color: #444; }
+
+    .btn-primary { width: 100%; background: linear-gradient(135deg, #ff7043, #ff8a65); color: white; border: none; border-radius: 16px; padding: 16px; font-size: 16px; font-weight: 700; cursor: pointer; box-shadow: 0 4px 16px rgba(255,112,67,0.35); transition: transform 0.15s, box-shadow 0.15s; }
+    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(255,112,67,0.4); }
+    .btn-primary:disabled { background: #ddd; box-shadow: none; cursor: not-allowed; transform: none; }
+    .btn-secondary { width: 100%; background: white; color: #ff7043; border: 2px solid #ff7043; border-radius: 16px; padding: 14px; font-size: 15px; font-weight: 600; cursor: pointer; margin-top: 10px; transition: background 0.15s; }
+    .btn-secondary:hover { background: #fff3ef; }
+
+    /* Result */
+    #screen-result { padding: 0 0 80px; }
+    .result-header { padding: 16px 20px 12px; background: white; border-bottom: 1px solid #f5ede9; }
+    .result-summary { display: flex; gap: 8px; flex-wrap: wrap; }
+    .tag { background: #fff3ef; color: #ff7043; border-radius: 99px; padding: 4px 12px; font-size: 12px; font-weight: 600; }
+    .tag.green { background: #e8f5e9; color: #43a047; }
+
+    #map { height: 260px; width: 100%; }
+
+    .result-list { padding: 16px 16px 0; }
+    .result-count { font-size: 13px; color: #999; margin-bottom: 16px; }
+    .result-count strong { color: #ff7043; }
+
+    /* Course card */
+    .course-card {
+      background: white;
+      border-radius: 20px;
+      padding: 18px;
+      margin-bottom: 20px;
+      box-shadow: 0 2px 16px rgba(0,0,0,0.07);
+      border: 2px solid transparent;
+      cursor: pointer;
+      transition: box-shadow 0.2s, border-color 0.2s;
+    }
+    .course-card:hover { box-shadow: 0 6px 24px rgba(0,0,0,0.11); }
+    .course-card.highlighted { border-color: #ff7043; }
+
+    .course-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: #222;
+      margin-bottom: 4px;
+    }
+    .course-summary {
+      font-size: 12px;
+      color: #999;
+      margin-bottom: 14px;
+    }
+
+    /* Timeline */
+    .timeline { position: relative; padding-left: 28px; }
+    .timeline-item { position: relative; margin-bottom: 0; }
+    .timeline-item:not(:last-child)::before {
+      content: '';
+      position: absolute;
+      left: -19px;
+      top: 28px;
+      bottom: -12px;
+      width: 2px;
+      background: #ffe0d0;
+    }
+    .timeline-dot {
+      position: absolute;
+      left: -24px;
+      top: 6px;
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 8px;
+      font-weight: 700;
+      color: white;
+      flex-shrink: 0;
+    }
+    .timeline-content {
+      background: #fff8f5;
+      border-radius: 14px;
+      padding: 12px 14px;
+      margin-bottom: 8px;
+    }
+    .timeline-content-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+    .place-name { font-size: 14px; font-weight: 700; color: #222; }
+    .place-cat { font-size: 10px; color: #ff7043; background: #fff3ef; padding: 2px 7px; border-radius: 99px; font-weight: 600; }
+    .place-sketch-sm { font-size: 12px; color: #666; font-style: italic; line-height: 1.4; margin-bottom: 6px; }
+    .place-info-row { display: flex; gap: 10px; font-size: 11px; color: #aaa; flex-wrap: wrap; }
+
+    /* Transit arrow */
+    .transit-arrow {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 0 4px 0;
+      font-size: 11px;
+      color: #bbb;
+      margin-bottom: 8px;
+    }
+    .transit-line { flex: 1; height: 1px; background: #ffe0d0; }
+
+    .no-ad-badge { display: inline-flex; align-items: center; gap: 4px; background: #e8f5e9; color: #43a047; font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 99px; }
+
+    .course-total {
+      display: flex;
+      justify-content: space-between;
+      background: #fff3ef;
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-top: 12px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #ff7043;
+    }
+
+    /* Loading */
+    .loading { text-align: center; padding: 60px 24px; }
+    .loading .spinner { width: 40px; height: 40px; border: 4px solid #ffe0d0; border-top-color: #ff7043; border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 20px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading p { font-size: 15px; color: #888; }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <h1>🗺️ 어디갈까</h1>
+  <p>광고 없는 진짜 맛집 · 상황별 코스 추천</p>
+</div>
+
+<div class="progress-wrap" id="progress-section">
+  <div class="progress-bar"><div class="progress-fill" id="progress-fill" style="width:25%"></div></div>
+  <div class="progress-steps">
+    <span id="ps1" class="active">약속 유형</span>
+    <span id="ps2">약속 장소</span>
+    <span id="ps3">예산</span>
+    <span id="ps4">이동 플랜</span>
+  </div>
+</div>
+
+<!-- Step 1 -->
+<div class="screen active" id="screen-1">
+  <div class="step-label">Step 1 / 4</div>
+  <div class="step-title">어떤 약속인가요?</div>
+  <div class="step-desc">상황에 맞는 코스로 추천해드려요</div>
+  <div class="options-grid">
+    <div class="option-card" onclick="selectType(this,'date')"><div class="emoji">💑</div><div class="label">데이트</div><div class="sublabel">로맨틱한 분위기</div></div>
+    <div class="option-card" onclick="selectType(this,'friends')"><div class="emoji">🎉</div><div class="label">친구 모임</div><div class="sublabel">왁자지껄 즐겁게</div></div>
+    <div class="option-card" onclick="selectType(this,'business')"><div class="emoji">💼</div><div class="label">비즈니스</div><div class="sublabel">격식 있는 미팅</div></div>
+    <div class="option-card" onclick="selectType(this,'family')"><div class="emoji">👨‍👩‍👧</div><div class="label">상견례/가족</div><div class="sublabel">예의 바른 자리</div></div>
+  </div>
+  <button class="btn-primary" id="btn1" onclick="goStep(2)" disabled>다음으로</button>
+</div>
+
+<!-- Step 2 -->
+<div class="screen" id="screen-2">
+  <div class="step-label">Step 2 / 4</div>
+  <div class="step-title">어디서 만나나요?</div>
+  <div class="step-desc">각자 출발지를 입력하면 중간 지점을 찾아드려요</div>
+  <div class="location-inputs" id="location-inputs">
+    <div class="location-row"><div class="dot"></div><input type="text" placeholder="나의 출발지 (예: 강남역)" id="loc1" oninput="checkLocations()" /></div>
+    <div class="location-row"><div class="dot" style="background:#ffb300"></div><input type="text" placeholder="상대방 출발지 (예: 홍대입구역)" id="loc2" oninput="checkLocations()" /></div>
+  </div>
+  <div class="add-location" onclick="addLocation()">+ 한 명 더 추가</div>
+  <button class="btn-primary" id="btn2" onclick="goStep(3)" disabled>다음으로</button>
+  <button class="btn-secondary" onclick="goStep(1)">이전</button>
+</div>
+
+<!-- Step 3 -->
+<div class="screen" id="screen-3">
+  <div class="step-label">Step 3 / 4</div>
+  <div class="step-title">1인당 예산은?</div>
+  <div class="step-desc">코스 전체 기준으로 맞춰드려요</div>
+  <div class="budget-display"><span id="budget-text">3만원</span> <span>이하</span></div>
+  <input type="range" id="budget-slider" min="1" max="5" value="3" step="1" oninput="updateBudget(this.value)" />
+  <div class="budget-labels"><span>1만원</span><span>2만원</span><span>3만원</span><span>5만원</span><span>10만원+</span></div>
+  <br /><br />
+  <button class="btn-primary" onclick="goStep(4)">다음으로</button>
+  <button class="btn-secondary" onclick="goStep(2)">이전</button>
+</div>
+
+<!-- Step 4 -->
+<div class="screen" id="screen-4">
+  <div class="step-label">Step 4 / 4</div>
+  <div class="step-title">어떻게 이동할 건가요?</div>
+  <div class="step-desc">이동 수단에 맞게 동선을 짜드려요</div>
+  <div class="transport-grid">
+    <div class="transport-card" onclick="selectTransport(this,'transit')"><div class="emoji">🚇</div><div class="label">대중교통</div></div>
+    <div class="transport-card" onclick="selectTransport(this,'car')"><div class="emoji">🚗</div><div class="label">자차</div></div>
+    <div class="transport-card" onclick="selectTransport(this,'walk')"><div class="emoji">🚶</div><div class="label">도보</div></div>
+  </div>
+  <button class="btn-primary" id="btn4" onclick="showResults()" disabled>코스 추천 받기 ✨</button>
+  <button class="btn-secondary" onclick="goStep(3)">이전</button>
+</div>
+
+<!-- Loading -->
+<div class="screen" id="screen-loading">
+  <div class="loading">
+    <div class="spinner"></div>
+    <p>광고 없는 진짜 장소로<br />최적의 코스를 짜고 있어요 🗺️</p>
+  </div>
+</div>
+
+<!-- Result -->
+<div class="screen" id="screen-result">
+  <div class="result-header">
+    <div class="result-summary" id="result-tags"></div>
+  </div>
+  <div id="map"></div>
+  <div class="result-list">
+    <div class="result-count" id="result-count"></div>
+    <div id="course-cards"></div>
+  </div>
+  <div style="padding: 0 16px;">
+    <button class="btn-secondary" onclick="resetApp()">다시 검색하기</button>
+  </div>
+</div>
+
+<script>
+const state = { type: null, budget: 3, transport: null };
+
+// 코스 데이터: 약속 유형별 2개 코스
+const courses = {
+  date: [
+    {
+      title: '🌙 로맨틱 저녁 코스',
+      summary: '감성 카페 → 분위기 좋은 저녁 → 와인바',
+      totalTime: '약 4~5시간', totalCost: '4~7만원',
+      minBudget: 3,
+      stops: [
+        { name: '카페 소월', cat: '카페', emoji: '☕', color: '#ffb300',
+          sketch: '통창으로 햇살이 드는 감성 카페. 만나서 가볍게 시작하기 좋아요 📷',
+          cost: '1~1.5만원', lat: 37.5165, lng: 127.0462,
+          tags: ['감성', '사진 맛집'],
+          transit: '강남역 도보 3분', car: '근처 유료주차' },
+        { name: '파스타노트', cat: '이탈리안', emoji: '🍝', color: '#ff7043',
+          sketch: '어두운 조명에 와인 한 잔. 말이 필요 없는 분위기예요.',
+          cost: '2~4만원', lat: 37.5175, lng: 127.0468,
+          tags: ['와인', '분위기 맛집'],
+          transit: '도보 5분', car: '도보 5분' },
+        { name: '와인바 온도', cat: '바/와인', emoji: '🍷', color: '#ab47bc',
+          sketch: '조용하고 아늑한 와인바. 하루를 마무리하기 딱 좋은 온도예요.',
+          cost: '1~2만원', lat: 37.517, lng: 127.047,
+          tags: ['와인', '조용함', '2차'],
+          transit: '도보 4분', car: '도보 4분' }
+      ],
+      between: ['도보 5분 이동', '도보 4분 이동']
+    },
+    {
+      title: '🌸 낮 데이트 코스',
+      summary: '브런치 카페 → 산책 → 디저트 카페',
+      totalTime: '약 3~4시간', totalCost: '2~4만원',
+      minBudget: 1,
+      stops: [
+        { name: '브런치클럽', cat: '브런치', emoji: '🥞', color: '#ffb300',
+          sketch: '햇살 가득한 브런치 카페. 주말 오전에 딱 맞아요.',
+          cost: '1~2만원', lat: 37.5168, lng: 127.0465,
+          tags: ['브런치', '감성'],
+          transit: '강남역 도보 6분', car: '건물 주차장' },
+        { name: '선릉 공원', cat: '산책', emoji: '🌿', color: '#66bb6a',
+          sketch: '조용한 공원 산책. 이야기하면서 걷기 좋아요.',
+          cost: '무료', lat: 37.5162, lng: 127.0477,
+          tags: ['산책', '무료'],
+          transit: '도보 8분', car: '도보 8분' },
+        { name: '디저트39', cat: '디저트 카페', emoji: '🍰', color: '#f06292',
+          sketch: '케이크와 음료가 맛있는 디저트 카페. 마무리로 딱이에요.',
+          cost: '1~2만원', lat: 37.5172, lng: 127.048,
+          tags: ['디저트', '포토존'],
+          transit: '도보 5분', car: '도보 5분' }
+      ],
+      between: ['도보 8분 이동', '도보 5분 이동']
+    }
+  ],
+  friends: [
+    {
+      title: '🍺 신나는 저녁 모임 코스',
+      summary: '치킨집 → 노래방 → 포차',
+      totalTime: '약 4~6시간', totalCost: '2~4만원',
+      minBudget: 2,
+      stops: [
+        { name: '황금치킨', cat: '치킨/호프', emoji: '🍗', color: '#ffb300',
+          sketch: '바삭한 치킨에 시원한 맥주. 친구들이랑 떠들기 좋은 넓은 테이블이에요.',
+          cost: '1~2만원', lat: 37.5172, lng: 127.0468,
+          tags: ['넓은 좌석', '왁자지껄'],
+          transit: '강남역 도보 5분', car: '근처 공영주차장' },
+        { name: '노래방 스타', cat: '노래방', emoji: '🎤', color: '#ff7043',
+          sketch: '1시간 딱 지르고 나오는 코스. 에너지 충전 완료!',
+          cost: '5천~1만원', lat: 37.5176, lng: 127.047,
+          tags: ['2차', '신남'],
+          transit: '도보 3분', car: '도보 3분' },
+        { name: '포장마차 골목', cat: '포차', emoji: '🍢', color: '#ab47bc',
+          sketch: '늦은 밤 포차에서 오뎅 국물 한 잔. 이야기가 끝없이 이어지는 곳이에요.',
+          cost: '5천~1만원', lat: 37.5169, lng: 127.0473,
+          tags: ['3차', '감성 포차'],
+          transit: '도보 4분', car: '도보 4분' }
+      ],
+      between: ['도보 3분 이동', '도보 4분 이동']
+    },
+    {
+      title: '🎮 낮 모임 코스',
+      summary: '카페 → 보드게임카페 → 고깃집',
+      totalTime: '약 5~6시간', totalCost: '2~4만원',
+      minBudget: 1,
+      stops: [
+        { name: '카페 브라운', cat: '카페', emoji: '☕', color: '#ffb300',
+          sketch: '먼저 도착한 친구 기다리기 좋은 넓은 카페. 콘센트 많아요.',
+          cost: '5천~1만원', lat: 37.5165, lng: 127.046,
+          tags: ['넓음', '콘센트'],
+          transit: '선릉역 도보 4분', car: '건물 주차' },
+        { name: '보드게임카페 레벨업', cat: '보드게임', emoji: '🎲', color: '#42a5f5',
+          sketch: '2~4시간 타임제. 종류도 많고 직원이 친절하게 설명해줘요.',
+          cost: '8천~1만원', lat: 37.5172, lng: 127.0464,
+          tags: ['실내', '오래 있기 좋음'],
+          transit: '도보 6분', car: '도보 6분' },
+        { name: '화로구이 명가', cat: '고깃집', emoji: '🥩', color: '#ff7043',
+          sketch: '배고파진 타이밍에 딱. 고기 맛있고 양도 많아요.',
+          cost: '1.5~2.5만원', lat: 37.5178, lng: 127.047,
+          tags: ['고기', '배부름'],
+          transit: '도보 5분', car: '도보 5분' }
+      ],
+      between: ['도보 6분 이동', '도보 5분 이동']
+    }
+  ],
+  business: [
+    {
+      title: '💼 격식 있는 비즈니스 코스',
+      summary: '조용한 카페 → 한정식 → (선택) 바',
+      totalTime: '약 3~4시간', totalCost: '5~8만원',
+      minBudget: 4,
+      stops: [
+        { name: '카페 소월', cat: '카페', emoji: '☕', color: '#ffb300',
+          sketch: '조용하고 격식 있는 분위기. 가벼운 첫 미팅에 적합해요.',
+          cost: '1~1.5만원', lat: 37.5165, lng: 127.0462,
+          tags: ['조용함', '비즈니스 적합'],
+          transit: '강남역 도보 3분', car: '근처 유료주차' },
+        { name: '모던한정식', cat: '한정식', emoji: '🍱', color: '#ff7043',
+          sketch: '격식 있지만 편안한 한정식. 프라이빗룸에서 중요한 이야기를 나눠보세요.',
+          cost: '4~6만원', lat: 37.5168, lng: 127.048,
+          tags: ['프라이빗룸', '격식'],
+          transit: '도보 10분', car: '발렛 가능' },
+        { name: '더 라운지 바', cat: '바', emoji: '🥂', color: '#ab47bc',
+          sketch: '식사 후 가볍게 한 잔. 조용하고 세련된 분위기예요.',
+          cost: '2~3만원', lat: 37.517, lng: 127.0475,
+          tags: ['조용함', '세련됨'],
+          transit: '도보 5분', car: '도보 5분' }
+      ],
+      between: ['도보 10분 이동', '도보 5분 이동']
+    },
+    {
+      title: '🤝 가벼운 비즈니스 미팅',
+      summary: '브런치 카페 → 이탈리안',
+      totalTime: '약 2~3시간', totalCost: '3~5만원',
+      minBudget: 2,
+      stops: [
+        { name: '카페 소월', cat: '카페', emoji: '☕', color: '#ffb300',
+          sketch: '조용하고 집중하기 좋아요. 가벼운 안건 논의에 적합해요.',
+          cost: '1~1.5만원', lat: 37.5165, lng: 127.0462,
+          tags: ['조용함', '집중 가능'],
+          transit: '강남역 도보 3분', car: '근처 유료주차' },
+        { name: '파스타노트', cat: '이탈리안', emoji: '🍝', color: '#ff7043',
+          sketch: '조용한 이탈리안. 와인 리스트도 있어 식사 미팅에 좋아요.',
+          cost: '2~4만원', lat: 37.5175, lng: 127.0468,
+          tags: ['와인', '조용함'],
+          transit: '도보 5분', car: '도보 5분' }
+      ],
+      between: ['도보 5분 이동']
+    }
+  ],
+  family: [
+    {
+      title: '👨‍👩‍👧 상견례 코스',
+      summary: '티룸 → 한정식 룸 → 디저트 카페',
+      totalTime: '약 4~5시간', totalCost: '5~8만원',
+      minBudget: 4,
+      stops: [
+        { name: '전통 티룸 다원', cat: '티룸', emoji: '🍵', color: '#66bb6a',
+          sketch: '전통차와 함께 가볍게 인사를 나누기 좋은 고즈넉한 공간이에요.',
+          cost: '1~2만원', lat: 37.5163, lng: 127.0465,
+          tags: ['전통', '조용함', '예의'],
+          transit: '강남역 도보 7분', car: '건물 주차' },
+        { name: '모던한정식', cat: '한정식', emoji: '🍱', color: '#ff7043',
+          sketch: '상견례에 딱 맞는 품격. 룸이 있어 편하게 이야기 나눌 수 있어요.',
+          cost: '4~6만원', lat: 37.5168, lng: 127.048,
+          tags: ['룸 있음', '격식', '어른 취향'],
+          transit: '도보 10분', car: '발렛 가능' },
+        { name: '디저트39', cat: '디저트 카페', emoji: '🍰', color: '#f06292',
+          sketch: '분위기 좋은 디저트 카페로 마무리. 어색함 풀리기 좋아요.',
+          cost: '1~2만원', lat: 37.5172, lng: 127.048,
+          tags: ['마무리', '디저트'],
+          transit: '도보 4분', car: '도보 4분' }
+      ],
+      between: ['도보 10분 이동', '도보 4분 이동']
+    },
+    {
+      title: '👨‍👩‍👧 가족 나들이 코스',
+      summary: '공원 산책 → 가족 한식당 → 카페',
+      totalTime: '약 3~4시간', totalCost: '3~5만원',
+      minBudget: 2,
+      stops: [
+        { name: '선릉 공원', cat: '산책', emoji: '🌿', color: '#66bb6a',
+          sketch: '아이들도 뛰어놀 수 있는 넓은 공원. 산책하며 이야기 나눠요.',
+          cost: '무료', lat: 37.5162, lng: 127.0477,
+          tags: ['가족', '무료', '야외'],
+          transit: '선릉역 도보 3분', car: '공원 주차장' },
+        { name: '온기온기', cat: '한식', emoji: '🍚', color: '#ff7043',
+          sketch: '가족 식사하기 좋은 넉넉한 공간. 어른 아이 모두 좋아하는 메뉴예요.',
+          cost: '2~3만원', lat: 37.5172, lng: 127.0473,
+          tags: ['가족 적합', '넓은 좌석'],
+          transit: '도보 8분', car: '주차 가능' },
+        { name: '카페 소월', cat: '카페', emoji: '☕', color: '#ffb300',
+          sketch: '식사 후 커피 한 잔. 아이스크림도 있어서 아이들도 좋아해요.',
+          cost: '1만원', lat: 37.5165, lng: 127.0462,
+          tags: ['마무리', '아이 동반'],
+          transit: '도보 6분', car: '도보 6분' }
+      ],
+      between: ['도보 8분 이동', '도보 6분 이동']
+    }
+  ]
+};
+
+const budgetMap = { 1:'1만원', 2:'2만원', 3:'3만원', 4:'5만원', 5:'10만원+' };
+const budgetVal = { 1:1, 2:2, 3:3, 4:5, 5:10 };
+const typeLabel = { date:'💑 데이트', friends:'🎉 친구 모임', business:'💼 비즈니스', family:'👨‍👩‍👧 상견례/가족' };
+const transportLabel = { transit:'🚇 대중교통', car:'🚗 자차', walk:'🚶 도보' };
+
+let map, markers = [], polylines = [];
+let extraLocCount = 0;
+
+function selectType(el, type) {
+  document.querySelectorAll('#screen-1 .option-card').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+  state.type = type;
+  document.getElementById('btn1').disabled = false;
+}
+
+function selectTransport(el, transport) {
+  document.querySelectorAll('.transport-card').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+  state.transport = transport;
+  document.getElementById('btn4').disabled = false;
+}
+
+function updateBudget(val) {
+  state.budget = parseInt(val);
+  document.getElementById('budget-text').textContent = budgetMap[val];
+}
+
+function checkLocations() {
+  const l1 = document.getElementById('loc1').value.trim();
+  const l2 = document.getElementById('loc2').value.trim();
+  document.getElementById('btn2').disabled = !(l1 && l2);
+}
+
+function addLocation() {
+  if (extraLocCount >= 2) return;
+  extraLocCount++;
+  const colors = ['#66bb6a','#ab47bc'];
+  const wrap = document.getElementById('location-inputs');
+  const row = document.createElement('div');
+  row.className = 'location-row';
+  row.innerHTML = `<div class="dot" style="background:${colors[extraLocCount-1]}"></div><input type="text" placeholder="추가 출발지" oninput="checkLocations()" />`;
+  wrap.appendChild(row);
+}
+
+function goStep(step) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById('screen-' + step).classList.add('active');
+  const fills = {1:25,2:50,3:75,4:100};
+  document.getElementById('progress-fill').style.width = fills[step] + '%';
+  for (let i = 1; i <= 4; i++) document.getElementById('ps'+i).classList.toggle('active', i===step);
+  document.getElementById('progress-section').style.display = 'block';
+  window.scrollTo(0,0);
+}
+
+function showResults() {
+  document.getElementById('progress-section').style.display = 'none';
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById('screen-loading').classList.add('active');
+  setTimeout(() => {
+    document.getElementById('screen-loading').classList.remove('active');
+    document.getElementById('screen-result').classList.add('active');
+    renderResults();
+  }, 1800);
+}
+
+function renderResults() {
+  document.getElementById('result-tags').innerHTML = `
+    <span class="tag">${typeLabel[state.type]}</span>
+    <span class="tag">💰 ${budgetMap[state.budget]} 이하</span>
+    <span class="tag">${transportLabel[state.transport]}</span>
+    <span class="tag green">✅ 광고 없는 추천</span>
+  `;
+
+  const bv = budgetVal[state.budget];
+  const filtered = (courses[state.type] || []).filter(c => budgetVal[c.minBudget] <= bv);
+
+  document.getElementById('result-count').innerHTML =
+    `<strong>${filtered.length}가지 코스</strong>를 추천드려요`;
+
+  // Map init
+  if (!map) {
+    map = L.map('map').setView([37.517, 127.047], 15);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(map);
+  } else {
+    markers.forEach(m => map.removeLayer(m));
+    polylines.forEach(p => map.removeLayer(p));
+    markers = []; polylines = [];
+  }
+
+  // Draw all stops on map
+  const allLatLngs = [];
+  filtered.forEach((course, ci) => {
+    const latlngs = course.stops.map(s => [s.lat, s.lng]);
+    allLatLngs.push(...latlngs);
+
+    // Polyline for course
+    const line = L.polyline(latlngs, { color: ci === 0 ? '#ff7043' : '#42a5f5', weight: 3, dashArray: '6,4', opacity: 0.7 }).addTo(map);
+    polylines.push(line);
+
+    course.stops.forEach((stop, si) => {
+      const icon = L.divIcon({
+        html: `<div style="background:${stop.color};color:white;border-radius:50%;width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,0.2)">${stop.emoji}</div>`,
+        className: '', iconAnchor: [13,13]
+      });
+      const m = L.marker([stop.lat, stop.lng], {icon}).addTo(map);
+      m.bindPopup(`<b>${stop.name}</b><br>${stop.cat} · ${stop.cost}`);
+      markers.push(m);
+    });
+  });
+
+  if (allLatLngs.length) map.fitBounds(L.latLngBounds(allLatLngs), {padding:[30,30]});
+
+  // Course cards
+  const wrap = document.getElementById('course-cards');
+  wrap.innerHTML = '';
+
+  if (!filtered.length) {
+    wrap.innerHTML = '<p style="text-align:center;color:#aaa;padding:40px 0">조건에 맞는 코스가 없어요 😢<br>예산을 조금 올려보세요!</p>';
+    return;
+  }
+
+  filtered.forEach((course, ci) => {
+    const card = document.createElement('div');
+    card.className = 'course-card';
+    card.onclick = () => {
+      document.querySelectorAll('.course-card').forEach(c => c.classList.remove('highlighted'));
+      card.classList.add('highlighted');
+      const latlngs = course.stops.map(s => [s.lat, s.lng]);
+      map.fitBounds(L.latLngBounds(latlngs), {padding:[40,40]});
+    };
+
+    let stopsHTML = '';
+    course.stops.forEach((stop, si) => {
+      const transportInfo = state.transport === 'car' ? stop.car : stop.transit;
+      stopsHTML += `
+        <div class="timeline-item">
+          <div class="timeline-dot" style="background:${stop.color}">${si+1}</div>
+          <div class="timeline-content">
+            <div class="timeline-content-top">
+              <span class="place-name">${stop.emoji} ${stop.name}</span>
+              <span class="place-cat">${stop.cat}</span>
+            </div>
+            <div class="place-sketch-sm">"${stop.sketch}"</div>
+            <div class="place-info-row">
+              <span>💰 ${stop.cost}</span>
+              <span>📍 ${si === 0 ? transportInfo : stop.transit}</span>
+              ${stop.tags.map(t=>`<span style="background:#f5f5f5;padding:1px 6px;border-radius:99px">${t}</span>`).join('')}
+            </div>
+            <div style="margin-top:6px"><span class="no-ad-badge">✓ 광고 없는 리뷰 기반</span></div>
+          </div>
+        </div>
+      `;
+      if (si < course.between.length) {
+        stopsHTML += `
+          <div class="transit-arrow">
+            <div class="transit-line"></div>
+            <span>${state.transport === 'car' ? '🚗' : '🚶'} ${course.between[si]}</span>
+            <div class="transit-line"></div>
+          </div>
+        `;
+      }
+    });
+
+    card.innerHTML = `
+      <div class="course-title">${course.title}</div>
+      <div class="course-summary">${course.summary}</div>
+      <div class="timeline">${stopsHTML}</div>
+      <div class="course-total">
+        <span>⏱ ${course.totalTime}</span>
+        <span>💰 총 ${course.totalCost}/인</span>
+      </div>
+    `;
+    wrap.appendChild(card);
+  });
+}
+
+function resetApp() {
+  state.type = null; state.budget = 3; state.transport = null;
+  document.querySelectorAll('.option-card').forEach(c => c.classList.remove('selected'));
+  document.querySelectorAll('.transport-card').forEach(c => c.classList.remove('selected'));
+  document.getElementById('budget-slider').value = 3;
+  document.getElementById('budget-text').textContent = '3만원';
+  document.getElementById('btn1').disabled = true;
+  document.getElementById('btn4').disabled = true;
+  document.getElementById('loc1').value = '';
+  document.getElementById('loc2').value = '';
+  extraLocCount = 0;
+  document.getElementById('progress-section').style.display = 'block';
+  goStep(1);
+}
+</script>
+</body>
+</html>
